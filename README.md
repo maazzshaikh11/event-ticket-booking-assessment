@@ -2,6 +2,13 @@
 
 A single-page event booking application built with FastAPI, SQLite, React, HTML and Tailwind CSS. The event discovery and checkout flow is inspired by District; Gather is an independent assessment prototype and is not affiliated with District. The concert hero image is original AI-generated artwork. Users can register, search upcoming events, reserve tickets and cancel eligible bookings. Administrators can create, edit and remove events and add seats.
 
+## Application screenshots
+
+The screenshots show the local demo with fictional events. The zone map is illustrative and checkout is simulated.
+
+![Event discovery screen](screenshots/discovery.jpg)
+![Concert section selection](screenshots/sections.jpg)
+
 ## Run locally
 
 Requires Python 3.10+ and an internet connection for the React, Babel and Tailwind CDN scripts. The backend serves the frontend; there is no separate frontend build step.
@@ -58,9 +65,9 @@ See [REQUIREMENTS_AUDIT.md](REQUIREMENTS_AUDIT.md) for an item-by-item assessmen
 
 ## My AI Usage
 
-OpenAI Codex was used to interpret the assessment, create the initial tests and implementation, debug test failures, write the React interface and documentation, and check the app in a browser. The first commit records the failing tests before implementation; subsequent commits contain AI co-author trailers. AI accelerated implementation and helped surface edge cases, but generated code and design decisions still need independent review, especially before production or assessment submission. The candidate should replace this workflow reflection with their own accurate experience after reviewing the work.
+OpenAI Codex was used to interpret the assessment, create the initial tests and implementation, debug test failures, write the React interface and documentation, and check the app in a browser. The first commit records the failing tests before implementation; subsequent commits contain AI co-author trailers. AI accelerated implementation and helped surface edge cases. Generated code and design decisions still require independent review and testing, particularly before production use. A concise overview is in [prompts/](prompts/README.md).
 
-**Before submission:** Add the complete, unedited export of every AI conversation used for the assessment in `prompts/`, including this one. The assistant cannot access a complete export of the conversation from this environment. Add application screenshots to the README. Review the code, test it personally, and ensure you can explain the design and AI usage. Commit these additions with appropriate AI attribution before creating the final bundle or publishing the repository.
+The public repository does not contain the unedited AI conversation history. The assessment requires the complete, unedited AI history or a public share link. The overview in `prompts/` is not a substitute. Review the implementation and be prepared to explain the code and AI usage.
 
 ## Scope and limitations
 

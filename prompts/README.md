@@ -1,1 +1,5 @@
-Place complete, unedited exports of all AI sessions used on this assessment in this directory. The assistant could not obtain a complete conversation export itself. The assessment permits redacting credentials, personal information and local paths. Commit the exports before submission.
+# AI usage overview
+
+OpenAI Codex was used during the development of this assessment to discuss the requirements, help design and implement the application and its tests, troubleshoot issues, review the interface, and prepare the documentation. AI-generated concert artwork is included in the application.
+
+This overview is a summary of AI use, not a transcript or a substitute for the complete, unedited conversation history required by the assessment. The conversation is not included in this public repository.

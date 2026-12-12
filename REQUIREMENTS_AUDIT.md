@@ -33,7 +33,7 @@ This audit is based on the four-page “TDD Kata: Event Ticket Booking System”
 - **Clean code and Git history — present, review still advised:** the repository is fresh and has descriptive AI-attributed commits. The API and UI are relatively compact and would benefit from further modularization and independent review.
 - **AI co-authorship and README disclosure — present:** existing commits include an AI co-author trailer and the README explains AI usage. The candidate must personally review and make the reflection accurate to their own experience.
 - **Comprehensive README and test report — present:** setup, limitations and test instructions are documented in README.md and TEST_REPORT.md.
-- **Application screenshots in README — missing:** capture and add screenshots of the finished app before submission.
-- **Complete, unedited AI history in `prompts/` — missing:** export every assessment-related chat as required, with only the allowed redactions. This assistant cannot access a complete chat export through its current tools.
-- **Public repository or verified Git bundle — draft bundle available:** a bundle can be generated and verified after all required material is committed. The current bundle is not final while screenshots and chat history are missing. Confirm the first commit was created after receiving the assessment; the assistant cannot independently verify when the invitation arrived.
+- **Application screenshots in README — present:** the README includes screenshots of discovery and the section selector.
+- **Complete AI history — missing from public repository:** the overview in `prompts/README.md` summarizes AI use but does not satisfy the assessment requirement for complete, unedited history or a public share link.
+- **Public repository — present:** the project is published on GitHub. The first commit is in a fresh repository; the receipt time of the assessment has not been independently verified.
 - **Optional deployment — not provided.**
