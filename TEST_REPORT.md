@@ -2,6 +2,6 @@
 
 Command: `python -m unittest discover -s tests -v`
 
-Result: 4 tests passed. These integration tests cover registration and login, authorization, invalid ticket counts, booking and cancellation, cancellation ownership, duplicate event codes, search, booking price snapshots, and concurrent attempts to reserve the final seat. Each test uses a temporary SQLite file and an ephemeral local HTTP server.
+Result: 7 tests passed. These integration tests cover registration and login, authorization, admin listing and management, invalid ticket counts, booking and cancellation, cancellation ownership and repeat cancellation, event-code uniqueness on creation and update, search, booking price snapshots, past-event restrictions, a price change during checkout, and concurrent attempts to reserve the final seat. Each test uses a temporary SQLite file and an ephemeral local HTTP server.
 
-Manual browser check: the registration form, dashboard, and empty bookings page loaded successfully. Admin workflows and responsive layouts have not been manually verified end-to-end.
+Manual browser checks: registration and login, event listing, ticket review, payment simulation, booking confirmation, admin event listing and loading an event for editing. The payment step is a simulation and does not charge money. Responsive layouts and every admin operation have not been manually checked end-to-end; the backend admin operations are covered by integration tests.

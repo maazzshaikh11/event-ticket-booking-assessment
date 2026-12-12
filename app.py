@@ -102,6 +102,9 @@ def build_app(db,secret):
             parts=path.split('/')
             admin_action=(path=='events' and method=='POST') or (len(parts)>=2 and parts[0]=='events' and (method in ('PUT','DELETE') or (len(parts)==3 and parts[2]=='add-seats')))
             if admin_action and user['role']!='admin': raise Error(403,'Admin access required')
+            if path=='admin/events' and method=='GET':
+                if user['role']!='admin': raise Error(403,'Admin access required')
+                return [event_json(r) for r in c.execute('SELECT * FROM events WHERE deleted=0 ORDER BY starts_at DESC')]
             if path in ('events','events/search') and method=='GET':
                 sql='SELECT * FROM events WHERE deleted=0 AND starts_at>?'; args=[now().isoformat()]
                 for k in ('name','venue','category'):
@@ -129,6 +132,7 @@ def build_app(db,secret):
                     count=positive_int(data.get('tickets'),'tickets')
                     if parse_date(event['starts_at'])<=now(): raise Error(400,'Event has already started')
                     if count>event['seats_available']: raise Error(400,'Not enough seats available')
+                    if 'expected_price' in data and cents(data['expected_price'])!=event['price_cents']: raise Error(409,'The ticket price changed. Please review the updated event before booking.')
                     c.execute('UPDATE events SET seats_available=seats_available-? WHERE id=?',(count,eid)); total=count*event['price_cents']; booked=now().isoformat()
                     cur=c.execute('INSERT INTO bookings(user_id,event_id,tickets,total_cents,booked_at,status) VALUES(?,?,?,?,?,?)',(user['id'],eid,count,total,booked,'confirmed'))
                     result={'id':cur.lastrowid,'event_id':eid,'tickets':count,'total_price':total/100,'booked_at':booked,'status':'confirmed'}
