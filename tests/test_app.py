@@ -119,6 +119,47 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.req('POST','/api/bookings/%s/cancel'%booking['id'],{},self.user)[0],400)
         self.assertEqual(self.req('GET','/api/bookings/me',token=self.user)[1][0]['status'],'confirmed')
 
+    def test_sections_book_cancel_and_prices_are_isolated(self):
+        event=self.event(seats=5)
+        path='/api/events/%s/sections'%event['id']
+        sections=[{'name':'Bronze','price':10,'seats_available':3,'description':'General admission'},{'name':'Gold','price':25,'seats_available':2,'description':'Closer to stage'}]
+        self.assertEqual(self.req('PUT',path,{'sections':sections},self.user)[0],403)
+        self.assertEqual(self.req('PUT',path,{'sections':sections},self.admin)[0],200)
+        result=self.req('GET',path,token=self.user)[1]
+        self.assertEqual([s['name'] for s in result],['Bronze','Gold'])
+        gold=result[1]
+        self.assertEqual(self.req('POST','/api/events/%s/book'%event['id'],{'tickets':3,'section_id':gold['id']},self.user)[0],400)
+        self.assertEqual(self.req('POST','/api/events/%s/book'%event['id'],{'tickets':1,'section_id':gold['id'],'expected_price':10},self.user)[0],409)
+        status,booking=self.req('POST','/api/events/%s/book'%event['id'],{'tickets':2,'section_id':gold['id'],'expected_price':25},self.user)
+        self.assertEqual(status,201); self.assertEqual(booking['total_price'],50); self.assertEqual(booking['section_name'],'Gold')
+        self.assertEqual([s['seats_available'] for s in self.req('GET',path,token=self.user)[1]],[3,0])
+        self.assertEqual(self.req('GET','/api/bookings/me',token=self.user)[1][0]['section_name'],'Gold')
+        self.assertEqual(self.req('POST','/api/bookings/%s/cancel'%booking['id'],{},self.user)[0],200)
+        self.assertEqual([s['seats_available'] for s in self.req('GET',path,token=self.user)[1]],[3,2])
+        self.assertEqual(self.req('GET','/api/events',token=self.user)[1][0]['seats_available'],5)
+
+    def test_section_integrity_and_existing_contract(self):
+        first=self.event(seats=2); second=self.event(seats=2,code='OTHER')
+        path='/api/events/%s/sections'%first['id']
+        self.assertEqual(self.req('PUT',path,{'sections':[{'name':'Bad','price':5,'seats_available':3}]},self.admin)[0],400)
+        self.assertEqual(self.req('PUT',path,{'sections':[{'name':'Bronze','price':10,'seats_available':1},{'name':'Gold','price':20,'seats_available':1}]},self.admin)[0],200)
+        section=self.req('GET',path,token=self.user)[1][0]
+        self.assertEqual(self.req('POST','/api/events/%s/book'%second['id'],{'tickets':1,'section_id':section['id']},self.user)[0],400)
+        status,booking=self.req('POST','/api/events/%s/book'%first['id'],{'tickets':1},self.user)
+        self.assertEqual(status,201); self.assertEqual(booking['section_name'],'Bronze')
+        self.assertEqual(self.req('PUT',path,{'sections':[{'name':'Standard','price':20,'seats_available':1}]},self.admin)[0],400)
+        self.assertEqual(self.req('POST','/api/events/%s/add-seats'%first['id'],{'seats':2,'section_id':section['id']},self.admin)[0],200)
+        self.assertEqual(self.req('GET',path,token=self.user)[1][0]['seats_available'],2)
+
+    def test_two_users_cannot_buy_last_ticket_in_same_section(self):
+        event=self.event(seats=2); path='/api/events/%s/sections'%event['id']
+        self.req('PUT',path,{'sections':[{'name':'Bronze','price':10,'seats_available':1},{'name':'Gold','price':20,'seats_available':1}]},self.admin)
+        sid=self.req('GET',path,token=self.user)[1][0]['id']
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            statuses=list(pool.map(lambda t:self.req('POST','/api/events/%s/book'%event['id'],{'tickets':1,'section_id':sid},t)[0],[self.user,self.other]))
+        self.assertEqual(sorted(statuses),[201,400])
+        self.assertEqual([s['seats_available'] for s in self.req('GET',path,token=self.user)[1]],[0,1])
+
     def test_concurrent_bookings_do_not_oversell(self):
         e=self.event(seats=1); path='/api/events/%s/book'%e['id']
         with ThreadPoolExecutor(max_workers=2) as pool: statuses=list(pool.map(lambda t:self.req('POST',path,{'tickets':1},t)[0],[self.user,self.other]))
