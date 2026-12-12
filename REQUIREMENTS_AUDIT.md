@@ -7,7 +7,7 @@ This audit is based on the four-page “TDD Kata: Event Ticket Booking System”
 - **Allowed backend and persistent database — implemented:** Python/FastAPI with an on-disk SQLite database. Setup is in the README.
 - **Registration, login and token authentication — implemented:** register and login issue signed, expiring tokens; event and booking endpoints require authentication. The API tests cover valid registration, login failure, duplicate accounts and unauthenticated access.
 - **Admin event creation, update and deletion — implemented:** API endpoints enforce the admin role. The admin interface has create/edit/delete controls. Automated tests cover create, update, delete, duplicate codes and role checks; the browser check opened the editor but did not exercise every admin action end-to-end.
-- **List upcoming events and search — implemented:** name, venue, category, inclusive date range and price range are supported. The API suite exercises matching and nonmatching searches; category filtering and pagination were also checked in a browser; the catalogue shows up to 50 events per page.
+- **List upcoming events and search — implemented:** name, venue, category, inclusive date range and price range are supported. The API suite exercises matching and nonmatching searches; direct search, optional filters, category filtering and pagination were also checked in a browser; the catalogue shows up to 50 events per page.
 - **Event fields and unique code — implemented:** ID, code, name, venue, category, timezone-aware date/time, price and remaining seats are stored. Duplicate codes are rejected on creation and update. Deleted events retain their code and booking history.
 - **Book a whole number of tickets without exceeding availability — implemented:** input and availability are validated in a database write transaction. Invalid requests do not change seats. Tests cover zero, negative, fractional, boolean and excessive counts, as well as concurrent attempts at the final seat.
 - **Do not book past events — implemented and tested.**
@@ -28,7 +28,7 @@ This audit is based on the four-page “TDD Kata: Event Ticket Booking System”
 
 ## Process and submission
 
-- **TDD and meaningful tests — partial evidence:** the repository starts with a failing test-first commit, and a later admin/checkout test-first commit precedes its implementation. Ten meaningful integration/seed tests pass. This is not proof that every feature followed a complete red-green-refactor cycle; no coverage percentage has been measured.
+- **TDD and meaningful tests — partial evidence:** the repository starts with a failing test-first commit, and a later admin/checkout test-first commit precedes its implementation. Eleven meaningful integration/seed tests pass. This is not proof that every feature followed a complete red-green-refactor cycle; no coverage percentage has been measured.
 - **Clean code and Git history — present, review still advised:** the repository is fresh and has descriptive AI-attributed commits. The API and UI are relatively compact and would benefit from further modularization and independent review.
 - **AI co-authorship and README disclosure — present:** existing commits include an AI co-author trailer and the README explains AI usage. The candidate must personally review and make the reflection accurate to their own experience.
 - **Comprehensive README and test report — present:** setup, limitations and test instructions are documented in README.md and TEST_REPORT.md.

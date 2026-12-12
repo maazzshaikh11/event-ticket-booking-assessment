@@ -62,6 +62,15 @@ class ApiTests(unittest.TestCase):
         for key, value in [('name','missing'),('venue','elsewhere'),('category','theatre'),('min_price','13'),('max_price','12'),('date_from',(datetime.now(timezone.utc)+timedelta(days=4)).isoformat()),('date_to',(datetime.now(timezone.utc)+timedelta(days=1)).isoformat())]:
             self.assertEqual(self.req('GET','/api/events/search?'+urlencode({key:value}),token=self.user)[1],[])
 
+    def test_general_search_matches_name_venue_or_category_and_combines_filters(self):
+        from urllib.parse import urlencode
+        self.event()
+        for query in ('jazz', 'hall', 'concert'):
+            self.assertEqual(len(self.req('GET','/api/events/search?'+urlencode({'q':query}),token=self.user)[1]),1)
+        self.assertEqual(self.req('GET','/api/events/search?'+urlencode({'q':'missing'}),token=self.user)[1],[])
+        self.assertEqual(self.req('GET','/api/events/search?'+urlencode({'q':'jazz','category':'theatre'}),token=self.user)[1],[])
+        self.assertEqual(self.req('GET','/api/events/search?'+urlencode({'q':'%'}),token=self.user)[1],[])
+
     def test_booking_persists_user_event_total_time_and_status(self):
         event=self.event()
         status, booking=self.req('POST','/api/events/%s/book'%event['id'],{'tickets':2},self.user)

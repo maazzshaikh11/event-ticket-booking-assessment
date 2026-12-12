@@ -109,6 +109,11 @@ def build_app(db,secret):
                 return [event_json(r) for r in c.execute('SELECT * FROM events WHERE deleted=0 ORDER BY starts_at DESC')]
             if path in ('events','events/search') and method=='GET':
                 sql='SELECT * FROM events WHERE deleted=0 AND starts_at>?'; args=[now().isoformat()]
+                if request.query_params.get('q'):
+                    term=request.query_params['q'].strip().replace('\\','\\\\').replace('%','\\%').replace('_','\\_')
+                    if term:
+                        sql+=' AND (name LIKE ? ESCAPE "\\" OR venue LIKE ? ESCAPE "\\" OR category LIKE ? ESCAPE "\\")'
+                        args.extend(['%'+term+'%']*3)
                 for k in ('name','venue','category'):
                     if request.query_params.get(k): sql+=f' AND {k} LIKE ? ESCAPE "\\"'; args.append('%'+request.query_params[k].replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%')
                 for k,op in [('date_from','>='),('date_to','<=')]:

@@ -36,7 +36,7 @@ The booking flow shows event details, ticket selection, an order review, a simul
 
 All event and booking endpoints require `Authorization: Bearer <token>`. Authentication uses `POST /api/auth/register` and `/api/auth/login`, with JSON `email` and `password`. New accounts have the user role; administrators are created with the command above.
 
-- `GET /api/events` or `/api/events/search`: upcoming events. Search accepts `name`, `venue`, `category`, `date_from`, `date_to`, `min_price` and `max_price`. Dates are timezone-aware ISO 8601 timestamps; bounds are inclusive.
+- `GET /api/events` or `/api/events/search`: upcoming events. Search accepts a general `q` (matching name, venue or category) and optional `name`, `venue`, `category`, `date_from`, `date_to`, `min_price` and `max_price` filters. Dates are timezone-aware ISO 8601 timestamps; bounds are inclusive.
 - `POST /api/events`, `PUT /api/events/{id}`, `DELETE /api/events/{id}`: administrator operations. Event JSON contains `code`, `name`, `venue`, `category`, `starts_at` (ISO 8601 with timezone), `price` (decimal currency amount), and `seats_available` (whole number). Updating an event replaces all those fields.
 - `POST /api/events/{id}/add-seats`: administrator operation with `{"seats": 50}`.
 - `GET /api/admin/events`: administrator-only list including past events.
@@ -51,7 +51,7 @@ Prices are stored as integer cents, and bookings record their total at the time 
 python -m unittest discover -s tests -v
 ```
 
-The suite includes 10 tests covering sample-data seeding, authentication and role restrictions, admin event management, past-event restrictions, validation and seat restoration, cancellation ownership and repeat cancellation, event-code uniqueness, search, price snapshots and stale checkout prices, and concurrent requests for the last seat. The suite starts an ephemeral server with a temporary on-disk SQLite database.
+The suite includes 11 tests covering sample-data seeding, authentication and role restrictions, admin event management, past-event restrictions, validation and seat restoration, cancellation ownership and repeat cancellation, event-code uniqueness, search, price snapshots and stale checkout prices, and concurrent requests for the last seat. The suite starts an ephemeral server with a temporary on-disk SQLite database.
 
 See [REQUIREMENTS_AUDIT.md](REQUIREMENTS_AUDIT.md) for an item-by-item assessment checklist and remaining submission work.
 
