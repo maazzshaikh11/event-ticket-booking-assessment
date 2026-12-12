@@ -17,14 +17,15 @@ class ApiTests(unittest.TestCase):
         self.user = self.register('user@example.com')
         self.other = self.register('other@example.com')
     def tearDown(self):
-        self.server.shutdown(); self.server.server_close(); self.tmp.cleanup()
+        self.server.shutdown(); self.thread.join(timeout=5); self.server.server_close(); self.tmp.cleanup()
     def req(self, method, path, data=None, token=None):
         headers = {'Content-Type':'application/json'}
         if token: headers['Authorization'] = 'Bearer '+token
         request = Request(self.url+path, json.dumps(data).encode() if data is not None else None, headers, method=method)
         try:
             with urlopen(request) as response: return response.status, json.load(response)
-        except HTTPError as e: return e.code, json.load(e)
+        except HTTPError as e:
+            with e: return e.code, json.load(e)
     def register(self, email, admin=False):
         if admin:
             from app import create_admin

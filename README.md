@@ -1,0 +1,48 @@
+# Gather — event ticket booking
+
+A single-page event booking application built with FastAPI, SQLite, React, HTML and Tailwind CSS. Users can register, search upcoming events, reserve tickets and cancel eligible bookings. Administrators can create, edit and remove events and add seats.
+
+## Run locally
+
+Requires Python 3.10+ and an internet connection for the React, Babel and Tailwind CDN scripts. The backend serves the frontend; there is no separate frontend build step.
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+export JWT_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+python app.py --create-admin --email admin@example.com --password 'choose-a-long-password'
+python app.py
+```
+
+Visit http://127.0.0.1:8000. Log in as the administrator or register as a user. Create an event dated in the future to start booking. The default `events.db` persists across restarts. Set `DATABASE_PATH` to choose another SQLite file. Keep `JWT_SECRET` stable across restarts if existing sessions should remain valid. Tokens expire after 24 hours. Never use the sample password in a deployed service. For local convenience the example passes the password as a command argument, which can be visible in shell history and process listings.
+
+## API
+
+All event and booking endpoints require `Authorization: Bearer <token>`. Authentication uses `POST /api/auth/register` and `/api/auth/login`, with JSON `email` and `password`. New accounts have the user role; administrators are created with the command above.
+
+- `GET /api/events` or `/api/events/search`: upcoming events. Search accepts `name`, `venue`, `category`, `date_from`, `date_to`, `min_price` and `max_price`. Dates are timezone-aware ISO 8601 timestamps; bounds are inclusive.
+- `POST /api/events`, `PUT /api/events/{id}`, `DELETE /api/events/{id}`: administrator operations. Event JSON contains `code`, `name`, `venue`, `category`, `starts_at` (ISO 8601 with timezone), `price` (decimal currency amount), and `seats_available` (whole number). Updating an event replaces all those fields.
+- `POST /api/events/{id}/add-seats`: administrator operation with `{"seats": 50}`.
+- `POST /api/events/{id}/book`: `{"tickets": 2}`.
+- `GET /api/bookings/me`; `POST /api/bookings/{id}/cancel`.
+
+Prices are stored as integer cents, and bookings record their total at the time of purchase. Booking and cancellation run in SQLite write transactions, preventing overselling and double cancellation. Deleting an event hides it from search while retaining booking history. An administrator can edit the number of available seats directly; that field is remaining availability, not total venue capacity. Currency is displayed as INR for this demo.
+
+## Tests
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+The suite exercises authentication and role restrictions, validation and seat restoration, cancellation ownership and repeat cancellation, event-code uniqueness, search and price snapshots, and concurrent requests for the last seat. The suite starts an ephemeral server with a temporary on-disk SQLite database.
+
+## My AI Usage
+
+OpenAI Codex was used to interpret the assessment, create the initial tests and implementation, debug test failures, write the React interface and documentation, and check the app in a browser. The first commit records the failing tests before implementation; subsequent commits contain AI co-author trailers. AI accelerated implementation and helped surface edge cases, but generated code and design decisions still need independent review, especially before production or assessment submission. The candidate should replace this workflow reflection with their own accurate experience after reviewing the work.
+
+**Before submission:** Add the complete, unedited export of every AI conversation used for the assessment in `prompts/`, including this one. The assistant cannot access a complete export of the conversation from this environment. Add application screenshots to the README. Review the code, test it personally, and ensure you can explain the design and AI usage. Commit these additions with appropriate AI attribution before creating the final bundle or publishing the repository.
+
+## Scope and limitations
+
+This is an assessment prototype, not a production deployment. It does not implement payments, email verification, rate limiting, a password reset flow, automated frontend tests, token revocation, or a production configuration. The frontend requires third-party CDNs and is not optimized for offline use. Do not expose the development server to the internet unchanged.

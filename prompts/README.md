@@ -1,0 +1,1 @@
+Place complete, unedited exports of all AI sessions used on this assessment in this directory. The assistant could not obtain a complete conversation export itself. The assessment permits redacting credentials, personal information and local paths. Commit the exports before submission.
