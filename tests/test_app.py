@@ -151,6 +151,28 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.req('POST','/api/events/%s/add-seats'%first['id'],{'seats':2,'section_id':section['id']},self.admin)[0],200)
         self.assertEqual(self.req('GET',path,token=self.user)[1][0]['seats_available'],2)
 
+    def test_admin_can_change_section_price_after_booking_without_changing_snapshot(self):
+        event=self.event(seats=2); path='/api/events/%s/sections'%event['id']
+        self.req('PUT',path,{'sections':[{'name':'Gold','price':20,'seats_available':2}]},self.admin)
+        sid=self.req('GET',path,token=self.user)[1][0]['id']
+        status,booking=self.req('POST','/api/events/%s/book'%event['id'],{'tickets':1,'section_id':sid},self.user)
+        self.assertEqual(status,201)
+        self.assertEqual(self.req('PUT',path+'/'+str(sid),{'price':30},self.user)[0],403)
+        self.assertEqual(self.req('PUT',path+'/'+str(sid),{'price':30},self.admin)[0],200)
+        self.assertEqual(self.req('GET','/api/bookings/me',token=self.user)[1][0]['total_price'],20)
+        self.assertEqual(self.req('POST','/api/events/%s/book'%event['id'],{'tickets':1,'section_id':sid,'expected_price':20},self.other)[0],409)
+        self.assertEqual(self.req('GET',path,token=self.user)[1][0]['seats_available'],1)
+
+    def test_legacy_booking_can_span_sections_and_cancel_restores_each(self):
+        event=self.event(seats=3); path='/api/events/%s/sections'%event['id']
+        sections=[{'name':'Bronze','price':10,'seats_available':1},{'name':'Gold','price':25,'seats_available':2}]
+        self.assertEqual(self.req('PUT',path,{'sections':sections},self.admin)[0],200)
+        status,booking=self.req('POST','/api/events/%s/book'%event['id'],{'tickets':3},self.user)
+        self.assertEqual(status,201); self.assertEqual(booking['total_price'],60); self.assertEqual(booking['section_name'],'Multiple sections')
+        self.assertEqual([s['seats_available'] for s in self.req('GET',path,token=self.user)[1]],[0,0])
+        self.assertEqual(self.req('POST','/api/bookings/%s/cancel'%booking['id'],{},self.user)[0],200)
+        self.assertEqual([s['seats_available'] for s in self.req('GET',path,token=self.user)[1]],[1,2])
+
     def test_two_users_cannot_buy_last_ticket_in_same_section(self):
         event=self.event(seats=2); path='/api/events/%s/sections'%event['id']
         self.req('PUT',path,{'sections':[{'name':'Bronze','price':10,'seats_available':1},{'name':'Gold','price':20,'seats_available':1}]},self.admin)

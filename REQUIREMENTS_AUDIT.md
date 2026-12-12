@@ -23,12 +23,13 @@ This audit is based on the four-page “TDD Kata: Event Ticket Booking System”
 - **Cancellable-booking button — implemented:** disabled for cancelled bookings or after the event start. The API independently enforces ownership and timing.
 - **Admin forms and controls — implemented:** create, update, delete and add seats. See the backend note above for browser-test limits.
 - **Responsive and visually appealing — implemented with responsive styles; partial verification:** desktop browser was checked; mobile layouts and assistive-technology behavior require a complete manual review before submission.
+- **Ticket sections — optional extension:** sample concerts have Bronze, Silver, Gold and Platinum inventory and an illustrative zone map. Each section is general admission; no seat numbers or holds are provided. Prices and remaining inventory are validated transactionally.
 - **Payment — optional extension:** the checkout screen is explicitly a simulation; no payment provider is required by the assessment and no money is collected.
 - **At least 50 events — user-requested addition:** the optional seeder creates 60 fictional sample events in five categories. A fresh-seed test verifies count, categories, unique codes and repeatability.
 
 ## Process and submission
 
-- **TDD and meaningful tests — partial evidence:** the repository starts with a failing test-first commit, and a later admin/checkout test-first commit precedes its implementation. Eleven meaningful integration/seed tests pass. This is not proof that every feature followed a complete red-green-refactor cycle; no coverage percentage has been measured.
+- **TDD and meaningful tests — partial evidence:** the repository starts with a failing test-first commit, and a later admin/checkout test-first commit precedes its implementation. Sixteen meaningful integration/seed tests pass. This is not proof that every feature followed a complete red-green-refactor cycle; no coverage percentage has been measured.
 - **Clean code and Git history — present, review still advised:** the repository is fresh and has descriptive AI-attributed commits. The API and UI are relatively compact and would benefit from further modularization and independent review.
 - **AI co-authorship and README disclosure — present:** existing commits include an AI co-author trailer and the README explains AI usage. The candidate must personally review and make the reflection accurate to their own experience.
 - **Comprehensive README and test report — present:** setup, limitations and test instructions are documented in README.md and TEST_REPORT.md.

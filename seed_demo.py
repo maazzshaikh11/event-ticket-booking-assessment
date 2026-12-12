@@ -1,7 +1,7 @@
 """Populate a disposable SQLite database with fictional future events and demo accounts."""
 import argparse
 from datetime import datetime, timedelta, timezone
-from app import connect, create_admin, init_db, password_hash
+from app import connect, create_admin, init_db, password_hash, sync_event_inventory
 
 CATALOGUE = {
     'concert': ['Jazz Under the Stars', 'Indie Sounds in the Garden', 'Monsoon Melodies', 'The Vinyl Sessions', 'Sunset Acoustic Club', 'Symphony by Candlelight', 'Rhythm and Roots', 'The Weekend Gig', 'City Lights Live', 'Voices of Tomorrow', 'Strings at Sundown', 'The Riverside Concert'],
@@ -37,6 +37,16 @@ def seed(path):
                 price = [39900, 59900, 79900, 99900, 149900, 199900][number % 6]
                 seats = [24, 40, 60, 80, 120, 200][number % 6]
                 c.execute('INSERT OR IGNORE INTO events(code,name,venue,category,starts_at,price_cents,seats_available) VALUES(?,?,?,?,?,?,?)', (code, name, venue, category, start, price, seats))
+        # Only add zones to untouched sample concerts. Preserve bookings and admin edits.
+        for event in c.execute("SELECT * FROM events WHERE code LIKE 'SAMPLE-CON-%' AND deleted=0").fetchall():
+            if c.execute('SELECT 1 FROM ticket_sections WHERE event_id=?',(event['id'],)).fetchone() or c.execute('SELECT 1 FROM bookings WHERE event_id=?',(event['id'],)).fetchone(): continue
+            c.execute('BEGIN IMMEDIATE')
+            total=event['seats_available']; bronze=total*45//100; silver=total*25//100; gold=total*20//100; platinum=total-bronze-silver-gold
+            sections=[('Bronze','General admission, furthest from stage',100,bronze),('Silver','General admission, mid-venue',140,silver),('Gold','General admission, closer to stage',200,gold),('Platinum','General admission, closest to stage',300,platinum)]
+            for order,(name,description,multiplier,available) in enumerate(sections):
+                price=(event['price_cents']*multiplier+50)//100
+                c.execute('INSERT INTO ticket_sections(event_id,name,description,price_cents,seats_available,sort_order) VALUES(?,?,?,?,?,?)',(event['id'],name,description,price,available,order))
+            sync_event_inventory(c,event['id']); c.commit()
         return c.execute("SELECT COUNT(*) FROM events WHERE code LIKE 'SAMPLE-%' AND deleted=0").fetchone()[0]
     finally:
         c.close()

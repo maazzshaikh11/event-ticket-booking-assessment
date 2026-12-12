@@ -14,6 +14,8 @@ class SeedTests(unittest.TestCase):
             try:
                 self.assertEqual(c.execute('SELECT COUNT(*) FROM events').fetchone()[0], 60)
                 self.assertEqual(c.execute('SELECT COUNT(DISTINCT category) FROM events').fetchone()[0], 5)
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM ticket_sections').fetchone()[0], 48)
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM events e WHERE e.category='concert' AND e.seats_available != (SELECT SUM(seats_available) FROM ticket_sections s WHERE s.event_id=e.id)").fetchone()[0], 0)
                 self.assertEqual(c.execute('SELECT COUNT(DISTINCT code) FROM events').fetchone()[0], 60)
                 self.assertEqual(c.execute("SELECT COUNT(*) FROM users WHERE role='admin'").fetchone()[0], 1)
             finally:

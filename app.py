@@ -19,6 +19,11 @@ def init_db(path):
         c.executescript('''CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT NOT NULL UNIQUE,password TEXT NOT NULL,role TEXT NOT NULL DEFAULT 'user');
         CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,code TEXT NOT NULL UNIQUE,name TEXT NOT NULL,venue TEXT NOT NULL,category TEXT NOT NULL,starts_at TEXT NOT NULL,price_cents INTEGER NOT NULL,seats_available INTEGER NOT NULL,deleted INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS bookings(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),event_id INTEGER NOT NULL REFERENCES events(id),tickets INTEGER NOT NULL,total_cents INTEGER NOT NULL,booked_at TEXT NOT NULL,status TEXT NOT NULL);''')
+        c.execute("CREATE TABLE IF NOT EXISTS ticket_sections(id INTEGER PRIMARY KEY,event_id INTEGER NOT NULL REFERENCES events(id),name TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',price_cents INTEGER NOT NULL CHECK(price_cents>=0),seats_available INTEGER NOT NULL CHECK(seats_available>=0),sort_order INTEGER NOT NULL,UNIQUE(event_id,name))")
+        columns={r['name'] for r in c.execute('PRAGMA table_info(bookings)')}
+        if 'section_id' not in columns: c.execute('ALTER TABLE bookings ADD COLUMN section_id INTEGER REFERENCES ticket_sections(id)')
+        if 'section_name' not in columns: c.execute('ALTER TABLE bookings ADD COLUMN section_name TEXT')
+        c.execute('CREATE TABLE IF NOT EXISTS booking_sections(booking_id INTEGER NOT NULL REFERENCES bookings(id),section_id INTEGER NOT NULL REFERENCES ticket_sections(id),tickets INTEGER NOT NULL CHECK(tickets>0),PRIMARY KEY(booking_id,section_id))')
 
 def password_hash(password, salt=None):
     salt=salt or secrets.token_hex(16); digest=hashlib.pbkdf2_hmac('sha256',password.encode(),bytes.fromhex(salt),260000).hex(); return salt+'$'+digest
@@ -64,6 +69,12 @@ def cents(value):
 def event_json(row):
     x=dict(row); x['price']=x.pop('price_cents')/100; x.pop('deleted',None); return x
 
+def sections_json(c,eid):
+    return [dict(id=r['id'],name=r['name'],description=r['description'],price=r['price_cents']/100,seats_available=r['seats_available']) for r in c.execute('SELECT * FROM ticket_sections WHERE event_id=? ORDER BY sort_order,id',(eid,))]
+
+def sync_event_inventory(c,eid):
+    c.execute("UPDATE events SET seats_available=(SELECT COALESCE(SUM(seats_available),0) FROM ticket_sections WHERE event_id=?), price_cents=(SELECT COALESCE(MIN(CASE WHEN seats_available>0 THEN price_cents END),MIN(price_cents)) FROM ticket_sections WHERE event_id=?) WHERE id=?",(eid,eid,eid))
+
 def validated_event(data):
     values=[]
     for key in ('code','name','venue','category'):
@@ -102,7 +113,7 @@ def build_app(db,secret):
             user=token_user(request.headers.get('authorization',''),secret,c)
             if not user: raise Error(401,'Authentication required')
             parts=path.split('/')
-            admin_action=(path=='events' and method=='POST') or (len(parts)>=2 and parts[0]=='events' and (method in ('PUT','DELETE') or (len(parts)==3 and parts[2]=='add-seats')))
+            admin_action=(path=='events' and method=='POST') or (len(parts)>=2 and parts[0]=='events' and (method in ('PUT','DELETE') or (len(parts)==3 and parts[2]=='add-seats') or (len(parts)>=3 and parts[2]=='sections' and method!='GET')))
             if admin_action and user['role']!='admin': raise Error(403,'Admin access required')
             if path=='admin/events' and method=='GET':
                 if user['role']!='admin': raise Error(403,'Admin access required')
@@ -130,32 +141,102 @@ def build_app(db,secret):
             if len(parts)>=2 and parts[0]=='events' and parts[1].isdigit():
                 eid=int(parts[1]); c.execute('BEGIN IMMEDIATE'); event=c.execute('SELECT * FROM events WHERE id=? AND deleted=0',(eid,)).fetchone()
                 if not event: raise Error(404,'Event not found')
-                if len(parts)==2 and method=='PUT':
-                    vals=validated_event(data); c.execute('UPDATE events SET code=?,name=?,venue=?,category=?,starts_at=?,price_cents=?,seats_available=? WHERE id=?',(*vals,eid)); result=event_json(c.execute('SELECT * FROM events WHERE id=?',(eid,)).fetchone())
+                if len(parts)==4 and parts[2]=='sections' and parts[3].isdigit() and method=='PUT':
+                    section=c.execute('SELECT * FROM ticket_sections WHERE id=? AND event_id=?',(int(parts[3]),eid)).fetchone()
+                    if not section: raise Error(404,'Section not found')
+                    price=cents(data.get('price')); description=data.get('description',section['description'])
+                    if not isinstance(description,str) or len(description)>200: raise Error(400,'Description must be at most 200 characters')
+                    c.execute('UPDATE ticket_sections SET price_cents=?,description=? WHERE id=?',(price,description.strip(),section['id']))
+                    sync_event_inventory(c,eid); result=sections_json(c,eid)
+                elif len(parts)==3 and parts[2]=='sections' and method=='GET':
+                    result=sections_json(c,eid)
+                elif len(parts)==3 and parts[2]=='sections' and method=='PUT':
+                    items=data.get('sections')
+                    if not isinstance(items,list) or not 1<=len(items)<=12: raise Error(400,'Provide between 1 and 12 sections')
+                    if c.execute('SELECT 1 FROM bookings WHERE event_id=? LIMIT 1',(eid,)).fetchone(): raise Error(400,'Sections cannot be replaced after bookings exist')
+                    clean=[]; names=set()
+                    for item in items:
+                        if not isinstance(item,dict): raise Error(400,'Each section must be an object')
+                        name=item.get('name'); desc=item.get('description','')
+                        if not isinstance(name,str) or not name.strip() or len(name)>60 or not isinstance(desc,str) or len(desc)>200: raise Error(400,'Provide a section name and a short description')
+                        name=name.strip()
+                        if name.casefold() in names: raise Error(400,'Section names must be unique')
+                        names.add(name.casefold()); clean.append((name,desc.strip(),cents(item.get('price')),positive_int(item.get('seats_available'),'seats_available',True)))
+                    if sum(x[3] for x in clean)!=event['seats_available']: raise Error(400,'Section availability must add up to the event’s available seats')
+                    c.execute('DELETE FROM ticket_sections WHERE event_id=?',(eid,))
+                    for position,(name,desc,price,available) in enumerate(clean): c.execute('INSERT INTO ticket_sections(event_id,name,description,price_cents,seats_available,sort_order) VALUES(?,?,?,?,?,?)',(eid,name,desc,price,available,position))
+                    sync_event_inventory(c,eid); result=sections_json(c,eid)
+                elif len(parts)==2 and method=='PUT':
+                    vals=validated_event(data)
+                    if c.execute('SELECT 1 FROM ticket_sections WHERE event_id=?',(eid,)).fetchone() and (vals[-1]!=event['seats_available'] or vals[-2]!=event['price_cents']): raise Error(400,'Manage ticket prices and seats through the sections')
+                    c.execute('UPDATE events SET code=?,name=?,venue=?,category=?,starts_at=?,price_cents=?,seats_available=? WHERE id=?',(*vals,eid)); result=event_json(c.execute('SELECT * FROM events WHERE id=?',(eid,)).fetchone())
                 elif len(parts)==2 and method=='DELETE': c.execute('UPDATE events SET deleted=1 WHERE id=?',(eid,)); result={'message':'Event deleted'}
                 elif len(parts)==3 and parts[2]=='add-seats' and method=='POST':
-                    amount=positive_int(data.get('seats'),'seats'); c.execute('UPDATE events SET seats_available=seats_available+? WHERE id=?',(amount,eid)); result=event_json(c.execute('SELECT * FROM events WHERE id=?',(eid,)).fetchone())
+                    amount=positive_int(data.get('seats'),'seats'); sections=c.execute('SELECT * FROM ticket_sections WHERE event_id=? ORDER BY sort_order,id',(eid,)).fetchall()
+                    if sections:
+                        sid=data.get('section_id',sections[0]['id'])
+                        if type(sid) is not int or not any(row['id']==sid for row in sections): raise Error(400,'Choose a valid section for this event')
+                        c.execute('UPDATE ticket_sections SET seats_available=seats_available+? WHERE id=?',(amount,sid)); sync_event_inventory(c,eid)
+                    else:
+                        if 'section_id' in data: raise Error(400,'Event has no sections')
+                        c.execute('UPDATE events SET seats_available=seats_available+? WHERE id=?',(amount,eid))
+                    result=event_json(c.execute('SELECT * FROM events WHERE id=?',(eid,)).fetchone())
                 elif len(parts)==3 and parts[2]=='book' and method=='POST':
                     count=positive_int(data.get('tickets'),'tickets')
                     if parse_date(event['starts_at'])<=now(): raise Error(400,'Event has already started')
-                    if count>event['seats_available']: raise Error(400,'Not enough seats available')
-                    if 'expected_price' in data and cents(data['expected_price'])!=event['price_cents']: raise Error(409,'The ticket price changed. Please review the updated event before booking.')
-                    c.execute('UPDATE events SET seats_available=seats_available-? WHERE id=?',(count,eid)); total=count*event['price_cents']; booked=now().isoformat()
-                    cur=c.execute('INSERT INTO bookings(user_id,event_id,tickets,total_cents,booked_at,status) VALUES(?,?,?,?,?,?)',(user['id'],eid,count,total,booked,'confirmed'))
-                    result={'id':cur.lastrowid,'event_id':eid,'tickets':count,'total_price':total/100,'booked_at':booked,'status':'confirmed'}
+                    rows=c.execute('SELECT * FROM ticket_sections WHERE event_id=? ORDER BY sort_order,id',(eid,)).fetchall()
+                    allocation=[]
+                    if rows:
+                        if 'section_id' in data:
+                            sid=data['section_id']
+                            if type(sid) is not int: raise Error(400,'Choose a valid section for this event')
+                            section=next((row for row in rows if row['id']==sid),None)
+                            if not section: raise Error(400,'Choose a valid section for this event')
+                            if count>section['seats_available']: raise Error(400,'Not enough tickets available in this section')
+                            allocation=[(section,count)]
+                        else:
+                            remaining=count
+                            for section in rows:
+                                amount=min(remaining,section['seats_available'])
+                                if amount: allocation.append((section,amount)); remaining-=amount
+                                if not remaining: break
+                            if remaining: raise Error(400,'Not enough tickets available')
+                        if 'expected_price' in data and any(cents(data['expected_price'])!=section['price_cents'] for section,_ in allocation): raise Error(409,'The ticket price changed. Please review the updated event before booking.')
+                        total=sum(section['price_cents']*amount for section,amount in allocation)
+                        section_name=allocation[0][0]['name'] if len(allocation)==1 else 'Multiple sections'
+                        for section,amount in allocation: c.execute('UPDATE ticket_sections SET seats_available=seats_available-? WHERE id=?',(amount,section['id']))
+                        sync_event_inventory(c,eid)
+                    else:
+                        if 'section_id' in data: raise Error(400,'Event has no sections')
+                        if count>event['seats_available']: raise Error(400,'Not enough tickets available')
+                        if 'expected_price' in data and cents(data['expected_price'])!=event['price_cents']: raise Error(409,'The ticket price changed. Please review the updated event before booking.')
+                        total=count*event['price_cents']; section_name='General admission'
+                        c.execute('UPDATE events SET seats_available=seats_available-? WHERE id=?',(count,eid))
+                    booked=now().isoformat()
+                    cur=c.execute('INSERT INTO bookings(user_id,event_id,tickets,total_cents,booked_at,status,section_id,section_name) VALUES(?,?,?,?,?,?,?,?)',(user['id'],eid,count,total,booked,'confirmed',allocation[0][0]['id'] if len(allocation)==1 else None,section_name))
+                    for section,amount in allocation: c.execute('INSERT INTO booking_sections(booking_id,section_id,tickets) VALUES(?,?,?)',(cur.lastrowid,section['id'],amount))
+                    result={'id':cur.lastrowid,'event_id':eid,'tickets':count,'total_price':total/100,'booked_at':booked,'status':'confirmed','section_name':section_name}
                     c.commit(); return JSONResponse(result,status_code=201)
                 else: raise Error(404,'Endpoint not found')
                 c.commit(); return result
             if path=='bookings/me' and method=='GET':
                 rows=c.execute('SELECT b.*,e.name,e.venue,e.starts_at,e.deleted FROM bookings b JOIN events e ON e.id=b.event_id WHERE b.user_id=? ORDER BY b.id DESC',(user['id'],)).fetchall()
-                return [dict(id=r['id'],event_id=r['event_id'],name=r['name'],venue=r['venue'],starts_at=r['starts_at'],tickets=r['tickets'],total_price=r['total_cents']/100,booked_at=r['booked_at'],status=r['status'],deleted=bool(r['deleted'])) for r in rows]
+                return [dict(id=r['id'],event_id=r['event_id'],name=r['name'],venue=r['venue'],starts_at=r['starts_at'],tickets=r['tickets'],total_price=r['total_cents']/100,booked_at=r['booked_at'],status=r['status'],section_name=r['section_name'] or 'General admission',deleted=bool(r['deleted'])) for r in rows]
             if len(parts)==3 and parts[0]=='bookings' and parts[1].isdigit() and parts[2]=='cancel' and method=='POST':
                 c.execute('BEGIN IMMEDIATE'); b=c.execute('SELECT b.*,e.starts_at FROM bookings b JOIN events e ON e.id=b.event_id WHERE b.id=?',(int(parts[1]),)).fetchone()
                 if not b: raise Error(404,'Booking not found')
                 if b['user_id']!=user['id']: raise Error(403,'Only the booking owner can cancel')
                 if b['status']!='confirmed': raise Error(400,'Booking is already cancelled')
                 if parse_date(b['starts_at'])<=now(): raise Error(400,'Event has already started')
-                c.execute("UPDATE bookings SET status='cancelled' WHERE id=?",(b['id'],)); c.execute('UPDATE events SET seats_available=seats_available+? WHERE id=?',(b['tickets'],b['event_id'])); c.commit(); return {'message':'Booking cancelled'}
+                c.execute("UPDATE bookings SET status='cancelled' WHERE id=?",(b['id'],))
+                allocations=c.execute('SELECT section_id,tickets FROM booking_sections WHERE booking_id=?',(b['id'],)).fetchall()
+                if allocations:
+                    for allocation in allocations: c.execute('UPDATE ticket_sections SET seats_available=seats_available+? WHERE id=?',(allocation['tickets'],allocation['section_id']))
+                    sync_event_inventory(c,b['event_id'])
+                elif b['section_id']:
+                    c.execute('UPDATE ticket_sections SET seats_available=seats_available+? WHERE id=?',(b['tickets'],b['section_id'])); sync_event_inventory(c,b['event_id'])
+                else: c.execute('UPDATE events SET seats_available=seats_available+? WHERE id=?',(b['tickets'],b['event_id']))
+                c.commit(); return {'message':'Booking cancelled'}
             raise Error(404,'Endpoint not found')
         finally: c.close()
     @app.get('/')
