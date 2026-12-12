@@ -1,0 +1,61 @@
+import json, os, tempfile, threading, unittest
+from datetime import datetime, timedelta, timezone
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+from concurrent.futures import ThreadPoolExecutor
+from app import create_server, init_db
+
+class ApiTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = os.path.join(self.tmp.name, 'test.db')
+        init_db(self.db)
+        self.server = create_server('127.0.0.1', 0, self.db, 'test-secret')
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True); self.thread.start()
+        self.url = 'http://127.0.0.1:%d' % self.server.server_port
+        self.admin = self.register('admin@example.com', admin=True)
+        self.user = self.register('user@example.com')
+        self.other = self.register('other@example.com')
+    def tearDown(self):
+        self.server.shutdown(); self.server.server_close(); self.tmp.cleanup()
+    def req(self, method, path, data=None, token=None):
+        headers = {'Content-Type':'application/json'}
+        if token: headers['Authorization'] = 'Bearer '+token
+        request = Request(self.url+path, json.dumps(data).encode() if data is not None else None, headers, method=method)
+        try:
+            with urlopen(request) as response: return response.status, json.load(response)
+        except HTTPError as e: return e.code, json.load(e)
+    def register(self, email, admin=False):
+        if admin:
+            from app import create_admin
+            create_admin(self.db, email, 'password123')
+            return self.req('POST','/api/auth/login',{'email':email,'password':'password123'})[1]['token']
+        return self.req('POST','/api/auth/register',{'email':email,'password':'password123'})[1]['token']
+    def event(self, seats=3, code='EV1'):
+        data={'code':code,'name':'Jazz night','venue':'Hall','category':'concert','starts_at':(datetime.now(timezone.utc)+timedelta(days=2)).isoformat(),'price':12.5,'seats_available':seats}
+        status, event=self.req('POST','/api/events',data,self.admin); self.assertEqual(status,201); return event
+    def test_registration_login_and_authorization(self):
+        self.assertEqual(self.req('POST','/api/auth/login',{'email':'user@example.com','password':'wrong'})[0],401)
+        self.assertEqual(self.req('GET','/api/events')[0],401)
+        self.assertEqual(self.req('POST','/api/events',{},self.user)[0],403)
+        self.assertEqual(self.req('POST','/api/auth/register',{'email':'user@example.com','password':'password123'})[0],409)
+    def test_booking_validation_cancel_and_ownership(self):
+        event=self.event(); path='/api/events/%s/book'%event['id']
+        for tickets in [0,-1,1.5,True,4]: self.assertEqual(self.req('POST',path,{'tickets':tickets},self.user)[0],400)
+        status, booking=self.req('POST',path,{'tickets':2},self.user); self.assertEqual(status,201); self.assertEqual(booking['total_price'],25)
+        self.assertEqual(self.req('POST','/api/bookings/%s/cancel'%booking['id'],{},self.other)[0],403)
+        self.assertEqual(self.req('POST','/api/bookings/%s/cancel'%booking['id'],{},self.user)[0],200)
+        self.assertEqual(self.req('POST','/api/bookings/%s/cancel'%booking['id'],{},self.user)[0],400)
+        self.assertEqual(self.req('GET','/api/events',token=self.user)[1][0]['seats_available'],3)
+    def test_duplicate_code_search_and_snapshot_price(self):
+        e=self.event(); self.assertEqual(self.req('POST','/api/events',dict(e),self.admin)[0],409)
+        self.assertEqual(len(self.req('GET','/api/events/search?name=jazz&category=concert&max_price=13',token=self.user)[1]),1)
+        b=self.req('POST','/api/events/%s/book'%e['id'],{'tickets':1},self.user)[1]
+        e['price']=99; self.assertEqual(self.req('PUT','/api/events/%s'%e['id'],e,self.admin)[0],200)
+        self.assertEqual(self.req('GET','/api/bookings/me',token=self.user)[1][0]['total_price'],b['total_price'])
+    def test_concurrent_bookings_do_not_oversell(self):
+        e=self.event(seats=1); path='/api/events/%s/book'%e['id']
+        with ThreadPoolExecutor(max_workers=2) as pool: statuses=list(pool.map(lambda t:self.req('POST',path,{'tickets':1},t)[0],[self.user,self.other]))
+        self.assertEqual(sorted(statuses),[201,400])
+        self.assertEqual(self.req('GET','/api/events',token=self.user)[1][0]['seats_available'],0)
+if __name__ == '__main__': unittest.main()
