@@ -54,6 +54,26 @@ class ApiTests(unittest.TestCase):
         b=self.req('POST','/api/events/%s/book'%e['id'],{'tickets':1},self.user)[1]
         e['price']=99; self.assertEqual(self.req('PUT','/api/events/%s'%e['id'],e,self.admin)[0],200)
         self.assertEqual(self.req('GET','/api/bookings/me',token=self.user)[1][0]['total_price'],b['total_price'])
+    def test_search_by_venue_category_dates_and_prices(self):
+        from urllib.parse import urlencode
+        event=self.event()
+        matching={'venue':'hall','category':'concert','date_from':(datetime.now(timezone.utc)+timedelta(days=1)).isoformat(),'date_to':(datetime.now(timezone.utc)+timedelta(days=3)).isoformat(),'min_price':'12','max_price':'13'}
+        self.assertEqual(len(self.req('GET','/api/events/search?'+urlencode(matching),token=self.user)[1]),1)
+        for key, value in [('name','missing'),('venue','elsewhere'),('category','theatre'),('min_price','13'),('max_price','12'),('date_from',(datetime.now(timezone.utc)+timedelta(days=4)).isoformat()),('date_to',(datetime.now(timezone.utc)+timedelta(days=1)).isoformat())]:
+            self.assertEqual(self.req('GET','/api/events/search?'+urlencode({key:value}),token=self.user)[1],[])
+
+    def test_booking_persists_user_event_total_time_and_status(self):
+        event=self.event()
+        status, booking=self.req('POST','/api/events/%s/book'%event['id'],{'tickets':2},self.user)
+        self.assertEqual(status,201)
+        self.assertEqual(booking['event_id'],event['id'])
+        self.assertEqual(booking['tickets'],2)
+        self.assertEqual(booking['total_price'],25)
+        self.assertEqual(booking['status'],'confirmed')
+        self.assertIsNotNone(datetime.fromisoformat(booking['booked_at']))
+        self.assertEqual(len(self.req('GET','/api/bookings/me',token=self.user)[1]),1)
+        self.assertEqual(self.req('GET','/api/bookings/me',token=self.other)[1],[])
+
     def test_admin_management_and_past_event_rules(self):
         event=self.event(); other=self.event(code='EV2')
         self.assertEqual(self.req('GET','/api/admin/events',token=self.user)[0],403)

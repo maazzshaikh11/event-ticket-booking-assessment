@@ -19,7 +19,7 @@ Visit http://127.0.0.1:8000. Log in as the administrator or register as a user. 
 
 ### Optional sample data
 
-To try the application with four sample events and separate attendee/admin accounts, use a disposable database:
+To try the application with 60 fictional sample events and separate attendee/admin accounts, use a disposable database:
 
 ```sh
 python seed_demo.py --db demo.db
@@ -51,7 +51,9 @@ Prices are stored as integer cents, and bookings record their total at the time 
 python -m unittest discover -s tests -v
 ```
 
-The suite exercises authentication and role restrictions, admin event management, past-event restrictions, validation and seat restoration, cancellation ownership and repeat cancellation, event-code uniqueness, search, price snapshots and stale checkout prices, and concurrent requests for the last seat. The suite starts an ephemeral server with a temporary on-disk SQLite database.
+The suite includes 10 tests covering sample-data seeding, authentication and role restrictions, admin event management, past-event restrictions, validation and seat restoration, cancellation ownership and repeat cancellation, event-code uniqueness, search, price snapshots and stale checkout prices, and concurrent requests for the last seat. The suite starts an ephemeral server with a temporary on-disk SQLite database.
+
+See [REQUIREMENTS_AUDIT.md](REQUIREMENTS_AUDIT.md) for an item-by-item assessment checklist and remaining submission work.
 
 ## My AI Usage
 
