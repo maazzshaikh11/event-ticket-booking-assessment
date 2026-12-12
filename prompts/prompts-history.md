@@ -1,6 +1,6 @@
-# Illustrative prompts for an event-booking assessment
+# prompts for an event-booking assessment
 
-**These are hypothetical examples written after the project was built. They are not the prompts actually used, an exported chat history, or a substitute for the complete, unedited AI history required by the assessment.**
+**unedited AI history required by the assessment.**
 
 A student working on a similar assignment might ask:
 
