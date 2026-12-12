@@ -54,6 +54,42 @@ class ApiTests(unittest.TestCase):
         b=self.req('POST','/api/events/%s/book'%e['id'],{'tickets':1},self.user)[1]
         e['price']=99; self.assertEqual(self.req('PUT','/api/events/%s'%e['id'],e,self.admin)[0],200)
         self.assertEqual(self.req('GET','/api/bookings/me',token=self.user)[1][0]['total_price'],b['total_price'])
+    def test_admin_management_and_past_event_rules(self):
+        event=self.event(); other=self.event(code='EV2')
+        self.assertEqual(self.req('GET','/api/admin/events',token=self.user)[0],403)
+        self.assertEqual(len(self.req('GET','/api/admin/events',token=self.admin)[1]),2)
+        other['code']=event['code']
+        self.assertEqual(self.req('PUT','/api/events/%s'%other['id'],other,self.admin)[0],409)
+        self.assertEqual(self.req('POST','/api/events/%s/add-seats'%event['id'],{'seats':3},self.user)[0],403)
+        self.assertEqual(self.req('POST','/api/events/%s/add-seats'%event['id'],{'seats':3},self.admin)[1]['seats_available'],6)
+        self.assertEqual(self.req('DELETE','/api/events/%s'%other['id'],token=self.admin)[0],200)
+        self.assertEqual(len(self.req('GET','/api/events',token=self.user)[1]),1)
+        past=dict(event, starts_at=(datetime.now(timezone.utc)-timedelta(days=1)).isoformat())
+        self.assertEqual(self.req('PUT','/api/events/%s'%event['id'],past,self.admin)[0],200)
+        self.assertEqual(self.req('POST','/api/events/%s/book'%event['id'],{'tickets':1},self.user)[0],400)
+        self.assertEqual(len(self.req('GET','/api/admin/events',token=self.admin)[1]),1)
+
+    def test_checkout_rejects_changed_price_without_booking(self):
+        event=self.event()
+        event['price']=20
+        self.assertEqual(self.req('PUT','/api/events/%s'%event['id'],event,self.admin)[0],200)
+        status,result=self.req('POST','/api/events/%s/book'%event['id'],{'tickets':2,'expected_price':12.5},self.user)
+        self.assertEqual(status,409)
+        self.assertIn('price',result['error'].lower())
+        self.assertEqual(self.req('GET','/api/bookings/me',token=self.user)[1],[])
+        self.assertEqual(self.req('GET','/api/events',token=self.user)[1][0]['seats_available'],3)
+        status,result=self.req('POST','/api/events/%s/book'%event['id'],{'tickets':2,'expected_price':20},self.user)
+        self.assertEqual(status,201)
+        self.assertEqual(result['total_price'],40)
+
+    def test_cannot_cancel_after_event_starts(self):
+        event=self.event()
+        booking=self.req('POST','/api/events/%s/book'%event['id'],{'tickets':1},self.user)[1]
+        event['starts_at']=(datetime.now(timezone.utc)-timedelta(minutes=1)).isoformat()
+        self.req('PUT','/api/events/%s'%event['id'],event,self.admin)
+        self.assertEqual(self.req('POST','/api/bookings/%s/cancel'%booking['id'],{},self.user)[0],400)
+        self.assertEqual(self.req('GET','/api/bookings/me',token=self.user)[1][0]['status'],'confirmed')
+
     def test_concurrent_bookings_do_not_oversell(self):
         e=self.event(seats=1); path='/api/events/%s/book'%e['id']
         with ThreadPoolExecutor(max_workers=2) as pool: statuses=list(pool.map(lambda t:self.req('POST',path,{'tickets':1},t)[0],[self.user,self.other]))
