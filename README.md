@@ -1,6 +1,6 @@
 # Gather — event ticket booking
 
-A single-page event booking application built with FastAPI, SQLite, React, HTML and Tailwind CSS. Users can register, search upcoming events, reserve tickets and cancel eligible bookings. Administrators can create, edit and remove events and add seats.
+A single-page event booking application built with FastAPI, SQLite, React, HTML and Tailwind CSS. The event discovery and checkout flow is inspired by District; Gather is an independent assessment prototype and is not affiliated with District. The concert hero image is original AI-generated artwork. Users can register, search upcoming events, reserve tickets and cancel eligible bookings. Administrators can create, edit and remove events and add seats.
 
 ## Run locally
 
@@ -30,7 +30,7 @@ Sign in as `demo@example.com` / `password123`, or as `admin@gather.demo` / `Demo
 
 ### Checkout and payment
 
-The booking flow shows an order review, a payment preview, and a final confirmation. **Payment is simulated:** no payment provider is connected and no money is collected. The final button creates a confirmed booking through the API. Availability and the displayed ticket price are rechecked in the same database transaction before booking; if either has changed the request is rejected. No card or bank details are collected. The assessment does not specify payment processing; integrating a real provider would require a separately designed payment and reservation lifecycle.
+The booking flow shows event details, ticket selection, an order review, a simulated checkout, and a final confirmation. **Payment is simulated:** no payment provider is connected and no money is collected. The final button creates a confirmed booking through the API. Availability and the displayed ticket price are rechecked in the same database transaction before booking; if either has changed the request is rejected. No card or bank details are collected. The assessment does not specify payment processing; integrating a real provider would require a separately designed payment and reservation lifecycle.
 
 ## API
 

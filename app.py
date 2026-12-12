@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 import uvicorn
 
 ROOT=Path(__file__).resolve().parent
@@ -75,6 +76,7 @@ def validated_event(data):
 
 def build_app(db,secret):
     app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
+    app.mount('/assets', StaticFiles(directory=ROOT/'assets'), name='assets')
     @app.exception_handler(Error)
     async def handle_error(request,exc): return JSONResponse({'error':exc.message},status_code=exc.status)
     @app.exception_handler(sqlite3.IntegrityError)
